@@ -1,0 +1,10 @@
+{
+    "Records": [
+        {
+            "messageId": "prueba-001",
+            "body": "{\"eventoId\":\"recetaya-prueba-001\",\"recetaId\":1,\"sucursalId\":1,\"medicamentos\":[{\"medicamentoId\":1,\"cantidad\":2}]}",
+            "eventSource": "aws:sqs",
+            "awsRegion": "us-east-1"
+        }
+    ]
+}
