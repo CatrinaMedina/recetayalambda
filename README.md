@@ -43,6 +43,23 @@ Los identificadores y cantidades deben corresponder a datos existentes.
 
 Código implementado y compilado.
 
-Despliegue en AWS, configuración SQS, DLQ y pruebas reales de Lambda pendientes.
+Despliegue AWS e integración SQS-Lambda comprobados. DLQ pendiente de verificación.
 
 El Jenkinsfile actual contiene una estructura inicial de ejemplo y no constituye un pipeline CI/CD completo.
+
+Verificacion AWS
+La funcion recetaya-reserva fue desplegada en AWS Lambda con Java 17,
+512 MB de memoria y un desencadenador Amazon SQS.
+
+CloudWatch registro la reserva exitosa de la receta 1,
+con una duracion de ejecucion de 878.38 ms.
+
+La carpeta api-proxy contiene la funcion Python intermediaria entre
+Amazon API Gateway y Spring Gateway mediante conectividad privada.
+
+Esta alternativa se implemento debido a las restricciones IAM
+del laboratorio para crear recursos de AWS Cloud Map.
+
+La integracion SQS-Lambda fue comprobada con datos reales de prueba.
+Las pruebas de DLQ, apertura del Circuit Breaker y CI/CD
+no se consideran verificadas.
