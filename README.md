@@ -136,3 +136,59 @@ La configuracion de DLQ y su cifrado fueron comprobados.
 La apertura del Circuit Breaker y el traslado efectivo
 de mensajes fallidos a la DLQ no fueron probados.
 
+
+## Creacion inicial de la funcion Lambda
+
+Compilar el proyecto con Java 17:
+
+    mvn clean package
+
+Configurar las siguientes variables con los recursos autorizados
+del entorno AWS:
+
+- LAMBDA_ROLE_ARN: ARN del rol de ejecucion.
+- SUBNET_IDS: identificadores de subredes separados por comas.
+- SECURITY_GROUP_IDS: identificadores de grupos de seguridad.
+- QUEUE_ARN: ARN de la cola recetaya-reservas.
+
+Crear la funcion, si todavia no existe:
+
+    aws lambda create-function \
+      --function-name recetaya-reserva \
+      --runtime java17 \
+      --handler com.java.lambda.ReservaHandler::handleRequest \
+      --role "$LAMBDA_ROLE_ARN" \
+      --zip-file fileb://target/lambda-reserva-1.0.0.jar \
+      --memory-size 512 \
+      --timeout 60 \
+      --vpc-config "SubnetIds=$SUBNET_IDS,SecurityGroupIds=$SECURITY_GROUP_IDS" \
+      --environment 'Variables={INVENTARIO_URL=http://172.31.8.30:8083,RECETAS_URL=http://172.31.8.30:8082}' \
+      --region us-east-1
+
+El rol requiere permisos para consumir mensajes SQS,
+registrar eventos en CloudWatch y establecer conectividad VPC.
+
+## Asociacion del trigger SQS
+
+Una vez que la funcion este activa, crear la asociacion
+si no existe previamente:
+
+    aws lambda create-event-source-mapping \
+      --function-name recetaya-reserva \
+      --event-source-arn "$QUEUE_ARN" \
+      --batch-size 1 \
+      --enabled \
+      --region us-east-1
+
+Verificar la asociacion:
+
+    aws lambda list-event-source-mappings \
+      --function-name recetaya-reserva \
+      --region us-east-1
+
+La prueba funcional consiste en crear una receta autenticada,
+comprobar su estado RESERVADA y consultar los registros
+de ejecucion en CloudWatch.
+
+Estas instrucciones describen la instalacion inicial.
+No es necesario recrear la funcion ni el trigger existentes.
