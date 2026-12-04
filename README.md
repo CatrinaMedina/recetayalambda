@@ -43,7 +43,7 @@ Los identificadores y cantidades deben corresponder a datos existentes.
 
 Código implementado y compilado.
 
-Despliegue AWS e integración SQS-Lambda comprobados. DLQ pendiente de verificación.
+Despliegue AWS e integración SQS-Lambda comprobados. DLQ configurada y cifrada; traslado de mensajes fallidos no probado.
 
 El Jenkinsfile actual contiene una estructura inicial de ejemplo y no constituye un pipeline CI/CD completo.
 
@@ -63,3 +63,76 @@ del laboratorio para crear recursos de AWS Cloud Map.
 La integracion SQS-Lambda fue comprobada con datos reales de prueba.
 Las pruebas de DLQ, apertura del Circuit Breaker y CI/CD
 no se consideran verificadas.
+
+## Configuracion del entorno desplegado
+
+- Funcion: recetaya-reserva.
+- Region: us-east-1.
+- Runtime: Java 17.
+- Memoria: 512 MB.
+- Timeout: 60 segundos.
+- Handler: com.java.lambda.ReservaHandler::handleRequest.
+- INVENTARIO_URL: http://172.31.8.30:8083
+- RECETAS_URL: http://172.31.8.30:8082
+- Conectividad privada mediante VPC y grupos de seguridad.
+- Desencadenador: cola recetaya-reservas.
+
+## Despliegue y actualizacion
+
+Compilar con Maven y Java 17:
+
+    mvn clean package
+
+El plugin Maven Shade genera el JAR con sus dependencias.
+
+Para actualizar la funcion existente desde un entorno
+con AWS CLI y credenciales vigentes:
+
+    aws lambda update-function-code --function-name recetaya-reserva --zip-file fileb://target/lambda-reserva-1.0.0.jar --region us-east-1
+
+    aws lambda wait function-updated --function-name recetaya-reserva --region us-east-1
+
+La funcion requiere un rol IAM autorizado, acceso a SQS,
+CloudWatch y conectividad con los microservicios privados.
+
+## Configuracion de mensajeria y resiliencia
+
+- Cola principal: recetaya-reservas.
+- Dead Letter Queue: recetaya-reservas-dlq.
+- Limite de recepciones: 5.
+- Tiempo de visibilidad: 360 segundos.
+- Retencion DLQ: 14 dias.
+- Cifrado SSE-SQS habilitado en ambas colas.
+
+Circuit Breaker mediante Resilience4j:
+
+- Umbral de fallos: 50%.
+- Ventana: 3 llamadas.
+- Minimo: 3 llamadas.
+- Estado abierto: 30 segundos.
+- Estado semiabierto: 1 llamada permitida.
+
+## Prueba de integracion
+
+Crear una receta valida mediante la API autenticada.
+Recetas publica el mensaje en SQS y Lambda procesa
+la reserva, actualizando su estado a RESERVADA.
+
+Consultar los registros de ejecucion:
+
+    aws logs tail /aws/lambda/recetaya-reserva --since 10m --format short --region us-east-1
+
+## Resultados comprobados
+
+El 3 de diciembre de 2026 se verifico la reserva
+exitosa de la receta 2 mediante SQS y Lambda.
+
+- Duracion: 1607.82 ms.
+- Memoria utilizada: 128 MB de 512 MB.
+- Estado posterior a la reserva: RESERVADA.
+- Estado posterior a la dispensacion: DISPENSADA.
+
+La configuracion de DLQ y su cifrado fueron comprobados.
+La apertura del Circuit Breaker y el traslado efectivo
+de mensajes fallidos a la DLQ no fueron probados.
+
