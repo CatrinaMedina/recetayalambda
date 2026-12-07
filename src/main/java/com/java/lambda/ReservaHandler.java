@@ -1,3 +1,4 @@
+
 package com.java.lambda;
 
 import com.amazonaws.services.lambda.runtime.Context;
@@ -39,11 +40,38 @@ public class ReservaHandler implements RequestHandler<SQSEvent, Void> {
 
         for (SQSEvent.SQSMessage mensaje : evento.getRecords()) {
 
+            String trazabilidad = "messageId=" + mensaje.getMessageId();
+
+            String intento = mensaje.getAttributes() == null
+                ? "desconocido"
+                : mensaje.getAttributes().getOrDefault(
+                    "ApproximateReceiveCount", "desconocido");
+
             try {
-                procesar(mensaje.getBody(), context);
-            } catch (Exception e) {
+
+                JsonNode datos = mapper.readTree(mensaje.getBody());
+
+                trazabilidad +=
+                    ", recetaId=" + datos.path("recetaId").asLong()
+                    + ", eventoId=" + datos.path("eventoId").asText()
+                    + ", intento=" + intento;
+
                 context.getLogger().log(
-                    "Error procesando mensaje: " + e.getMessage()
+                    "Reserva recibida desde SQS: " + trazabilidad + "\n"
+                );
+
+                procesar(mensaje.getBody(), datos, context);
+
+                context.getLogger().log(
+                    "Procesamiento completado: " + trazabilidad + "\n"
+                );
+
+            } catch (Exception e) {
+
+                context.getLogger().log(
+                    "Error procesando reserva: " + trazabilidad
+                    + ", CircuitBreaker=" + circuitBreaker.getState()
+                    + ", error=" + e.getMessage() + "\n"
                 );
 
                 throw new RuntimeException(e);
@@ -53,10 +81,9 @@ public class ReservaHandler implements RequestHandler<SQSEvent, Void> {
         return null;
     }
 
-    private void procesar(String mensaje, Context context)
+    private void procesar(
+            String mensaje, JsonNode datos, Context context)
             throws Exception {
-
-        JsonNode datos = mapper.readTree(mensaje);
 
         long recetaId = datos.path("recetaId").asLong();
 
@@ -82,6 +109,13 @@ public class ReservaHandler implements RequestHandler<SQSEvent, Void> {
 
         if ("RESERVADA".equals(estado)
                 || "DISPENSADA".equals(estado)) {
+
+            context.getLogger().log(
+                "Reserva ya procesada: recetaId=" + recetaId
+                + ", estado=" + estado
+                + ". No se repite la operacion.\n"
+            );
+
             return;
         }
 
@@ -116,13 +150,16 @@ public class ReservaHandler implements RequestHandler<SQSEvent, Void> {
             );
         }
 
-        context.getLogger().log("Receta reservada: " + recetaId);
+        context.getLogger().log(
+            "Receta reservada: " + recetaId + "\n"
+        );
     }
 
     private HttpResponse<String> enviar(
             String metodo, String url, String cuerpo) {
 
         try {
+
             HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .timeout(Duration.ofSeconds(8))
@@ -146,10 +183,12 @@ public class ReservaHandler implements RequestHandler<SQSEvent, Void> {
             return respuesta;
 
         } catch (InterruptedException e) {
+
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
 
         } catch (Exception e) {
+
             throw new RuntimeException(e);
         }
     }
